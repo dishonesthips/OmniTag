@@ -1,5 +1,6 @@
 import AppKit
 import Coords
+import CoreLocation
 import GpxTrackLog
 import ImageData
 import Metadata
@@ -46,6 +47,7 @@ struct GeoTagState {
     }
     var sortOrder = [KeyPathComparator(\ImageData.name)]
     var omniTagMode: OmniTagMode = .location
+    var imageSortOrder: ImageSortOrder = .default
     var loadedFilmMetadata: Set<ImageData.ID> = []
     var unsavedChanges = false
 
@@ -127,4 +129,104 @@ extension GeoTagState {
             state.mainWindow?.isDocumentEdited = state.unsavedChanges
         }
     }
+}
+
+// The order the image table lists photos in. Album is the order
+// the photos were loaded in.
+enum ImageSortOrder: String, CaseIterable, Identifiable, Sendable {
+    case `default` = "Album"
+    case timestamp = "Timestamp"
+    case location = "Location"
+
+    var id: Self { self }
+    var title: String { rawValue }
+}
+
+extension Array where Element == ImageData {
+    // The images arranged in the given order. Timestamp orders by
+    // creation time, oldest first, with timestamp-less images last.
+    // Location chains the located images so each one is the nearest
+    // remaining image to the previous one, starting from the image
+    // nearest to latitude 0, longitude 0, with location-less images
+    // last. Ties keep the current order.
+    func ordered(by order: ImageSortOrder) -> [ImageData] {
+        switch order {
+        case .default:
+            return self
+        case .timestamp:
+            return enumerated().sorted { lhs, rhs in
+                switch (lhs.element.metadata.dateTimeCreated,
+                        rhs.element.metadata.dateTimeCreated) {
+                case let (left?, right?):
+                    return left == right
+                        ? lhs.offset < rhs.offset
+                        : left < right
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    return lhs.offset < rhs.offset
+                }
+            }
+            .map(\.element)
+        case .location:
+            var remaining: [(offset: Int, image: ImageData)] = []
+            var unlocated: [ImageData] = []
+            for (offset, image) in enumerated() {
+                if image.metadata.location != nil {
+                    remaining.append((offset: offset, image: image))
+                } else {
+                    unlocated.append(image)
+                }
+            }
+            guard !remaining.isEmpty else { return self }
+            var chained: [ImageData] = []
+            var current = remaining.remove(
+                at: nearestEntry(in: remaining,
+                                 to: Coords(latitude: 0, longitude: 0)))
+            chained.append(current.image)
+            while !remaining.isEmpty {
+                // Every remaining entry has a location (checked when
+                // the list was built), as does the current entry.
+                let next = remaining.remove(
+                    at: nearestEntry(
+                        in: remaining,
+                        to: current.image.metadata.location!))
+                chained.append(next.image)
+                current = next
+            }
+            return chained + unlocated
+        }
+    }
+}
+
+// The index of the entry whose location is nearest to `point`.
+// Entries are scanned in order and only a strictly smaller distance
+// replaces the best, so ties go to the earliest entry.
+private func nearestEntry(in entries: [(offset: Int, image: ImageData)],
+                          to point: Coords) -> Int {
+    var best = 0
+    var bestDistance = Double.greatestFiniteMagnitude
+    for (index, entry) in entries.enumerated() {
+        guard let location = entry.image.metadata.location else { continue }
+        let distance = coordinateDistance(location, point)
+        if distance < bestDistance {
+            bestDistance = distance
+            best = index
+        }
+    }
+    return best
+}
+
+// Great-circle distance in metres between two coordinates.
+private func coordinateDistance(_ a: Coords, _ b: Coords) -> Double {
+    let radius = 6_371_000.0
+    let dLat = (b.latitude - a.latitude) * .pi / 180
+    let dLon = (b.longitude - a.longitude) * .pi / 180
+    let lat1 = a.latitude * .pi / 180
+    let lat2 = b.latitude * .pi / 180
+    let h = sin(dLat / 2) * sin(dLat / 2)
+        + cos(lat1) * cos(lat2) * sin(dLon / 2) * sin(dLon / 2)
+    return 2 * radius * asin(sqrt(h))
 }

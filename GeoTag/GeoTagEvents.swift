@@ -11,6 +11,7 @@ import SwiftUI
 enum GeoTagEvent: Equatable {
     case addImage(ImageData)
     case addImages([ImageData])
+    case imageSortOrderChanged(ImageSortOrder)
     case addressChanged(Set<ImageData.ID>, Place)
     case cameraFilmChanged(Set<ImageData.ID>, String?, String?, String?, String?, String?)
     case backupFolderSizeCheck
@@ -39,7 +40,7 @@ enum GeoTagEvent: Equatable {
     case locationNearestNeighborRequest
     case mainWindowChange(NSWindow?)
     case mostSelectedChanged(ImageData.ID)
-    case newThumbnail(Image)
+    case newThumbnail(ImageData.ID, Image)
     case newTimestamp(Date, TimeInterval)
     case omniTagModeChanged(OmniTagMode)
     case openCommand
@@ -74,6 +75,7 @@ extension GeoTagEvent: CustomStringConvertible {
         switch self {
         case .addImage: "addImage"
         case .addImages: "addImages"
+        case .imageSortOrderChanged: "imageSortOrderChanged"
         case .addressChanged: "addressChanged"
         case .cameraFilmChanged: "cameraFilmChanged"
         case .backupFolderSizeCheck: "backupFolderSizeCheck"

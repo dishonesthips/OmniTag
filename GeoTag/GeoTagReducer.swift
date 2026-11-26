@@ -117,13 +117,14 @@ struct GeoTagReducer: Reducer, Sendable {
         case .mostSelectedChanged(let mostSelected):
             mostSelectedChanged(&newState, mostSelected: mostSelected)
 
-        case .newThumbnail(let image):
-            if let id = newState.mostSelected {
-                newState[id].thumbnail = image
-            }
+        case .newThumbnail(let id, let image):
+            newState[id].thumbnail = image
 
         case .newTimestamp(let date, let adjustment):
                 update(&newState, date: date, adjustment: adjustment)
+
+        case .imageSortOrderChanged(let order):
+            newState.imageSortOrder = order
 
         case .omniTagModeChanged(let mode):
             newState.omniTagMode = mode

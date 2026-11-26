@@ -19,18 +19,21 @@ struct ImageView: View {
         }
         .padding()
         .task(id: store.mostSelected) {
-            if let id = store.mostSelected {
-                if store[id].thumbnail == nil {
-                    thumbnail = await store[id].makeThumbnail(scale: displayScale)
-                    if let thumbnail {
-                        store.send(.newThumbnail(thumbnail), undoable: false)
-                    }
-                } else {
-                    thumbnail = store[id].thumbnail
-                }
+            guard let id = store.mostSelected else {
+                thumbnail = nil
                 return
             }
-            thumbnail = nil
+            if let cached = store[id].thumbnail {
+                thumbnail = cached
+                return
+            }
+            let loaded = await store[id].makeThumbnail(scale: displayScale)
+            // The selection may have moved on while the thumbnail was
+            // being made; only display and cache it if this image is
+            // still the most selected.
+            guard store.mostSelected == id else { return }
+            thumbnail = loaded
+            store.send(.newThumbnail(id, loaded), undoable: false)
         }
     }
 }
