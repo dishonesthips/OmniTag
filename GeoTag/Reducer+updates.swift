@@ -107,28 +107,35 @@ extension GeoTagReducer {
         state.loadedFilmMetadata.insert(id)
     }
 
+    // The index of the element nearest to `index` by position that
+    // the predicate accepts, or nil when no element qualifies.
+    private func nearestIndex(in images: [ImageData], to index: Int,
+                              where predicate: (ImageData) -> Bool) -> Int? {
+        var nearest: Int?
+        var bestDistance = Int.max
+        for candidate in images.indices where predicate(images[candidate]) {
+            let distance = abs(candidate - index)
+            if distance < bestDistance {
+                bestDistance = distance
+                nearest = candidate
+            }
+        }
+        return nearest
+    }
+
     func updateTiffNearestNeighbors(_ state: inout GeoTagState) {
-        let images = state.imageData
+        let images = state.imageData.ordered(by: state.imageSortOrder)
         var changed = false
 
         for index in images.indices where images[index].fileType == "TIFF" {
-            var nearest: ImageData?
-            var distance = Int.max
-
-            for candidate in images.indices where images[candidate].fileType != "TIFF" {
-                let candidateDistance = abs(candidate - index)
-                if candidateDistance < distance {
-                    distance = candidateDistance
-                    nearest = images[candidate]
-                }
+            guard let nearest = nearestIndex(in: images, to: index,
+                                             where: { $0.fileType != "TIFF" }),
+                  !images[nearest].metadata.timestamp.isEmpty else {
+                continue
             }
-
-            if let nearest,
-               !nearest.metadata.timestamp.isEmpty {
-                state.imageData[index].metadata.dateTimeCreated =
-                    nearest.metadata.dateTimeCreated
-                changed = true
-            }
+            state[images[index].id].metadata.dateTimeCreated =
+                images[nearest].metadata.dateTimeCreated
+            changed = true
         }
 
         if changed {
@@ -137,29 +144,22 @@ extension GeoTagReducer {
     }
 
     // Fill only images without a location from the nearest already-located
-    // image in album order. Existing locations are never overwritten.
+    // image in the current sort order. Existing locations are never
+    // overwritten.
     func updateLocationNearestNeighbors(_ state: inout GeoTagState) {
-        let images = state.imageData
+        let images = state.imageData.ordered(by: state.imageSortOrder)
         var changed = false
 
         for index in images.indices where images[index].metadata.location == nil {
-            var nearest: ImageData?
-            var distance = Int.max
-
-            for candidate in images.indices
-                where images[candidate].metadata.location != nil {
-                let candidateDistance = abs(candidate - index)
-                if candidateDistance < distance {
-                    distance = candidateDistance
-                    nearest = images[candidate]
-                }
+            guard let nearest = nearestIndex(
+                    in: images, to: index,
+                    where: { $0.metadata.location != nil }),
+                  let location = images[nearest].metadata.location else {
+                continue
             }
-
-            if let nearest, let location = nearest.metadata.location {
-                update(&state, id: images[index].id, location: location,
-                       elevation: nearest.metadata.elevation)
-                changed = true
-            }
+            update(&state, id: images[index].id, location: location,
+                   elevation: images[nearest].metadata.elevation)
+            changed = true
         }
 
         if changed {

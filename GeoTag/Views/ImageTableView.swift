@@ -41,7 +41,7 @@ struct ImageTableView: View {
     }
 
     var filteredImages: [ImageData] {
-        store.imageData.filter { image in
+        store.imageData.ordered(by: store.imageSortOrder).filter { image in
             let matchesSearch = store.searchText.isEmpty
                 || image.name.fuzzy(store.searchText)
             let matchesFileType = fileTypeFilter == "All files"
@@ -247,6 +247,28 @@ struct ImageTableView: View {
 
             ToolbarItem {
                 Menu {
+                    ForEach(ImageSortOrder.allCases) { order in
+                        Button {
+                            store.send(.imageSortOrderChanged(order),
+                                       undoable: false)
+                        } label: {
+                            HStack {
+                                Image(systemName: store.imageSortOrder == order
+                                      ? "checkmark" : "")
+                                    .frame(width: 16)
+                                Text(order.title)
+                            }
+                        }
+                    }
+                } label: {
+                    Text("Sort: \(store.imageSortOrder.title)")
+                        .padding(.horizontal, 10)
+                }
+                .help("Choose the order images are listed in")
+            }
+
+            ToolbarItem {
+                Menu {
                     Button("All files") { fileTypeFilter = "All files" }
                     Divider()
                     ForEach(fileTypes, id: \.self) { fileType in
@@ -254,6 +276,7 @@ struct ImageTableView: View {
                     }
                 } label: {
                     Text(fileTypeFilter)
+                        .padding(.horizontal, 10)
                 }
                 .help("Show only files of a selected type")
             }
